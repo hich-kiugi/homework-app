@@ -4,7 +4,6 @@
   import { app } from '$lib/storage.svelte';
   import { detectSource, SOURCE_EMOJI } from '$lib/source';
 
-  let mode = $state<'link' | 'note'>('link');
   let url = $state('');
   let memo = $state('');
   let tagsInput = $state('');
@@ -12,24 +11,40 @@
   let busy = $state(false);
   let error = $state('');
 
-  // datetime-local 값 ("2026-05-20T09:00") → ISO with KST offset
-  function toIsoKst(local: string): string | null {
-    if (!local) return null;
-    return `${local}:00+09:00`;
-  }
-
   const previewSource = $derived(detectSource(url));
-
-  // URL 붙여넣으면 자동으로 링크 모드로
-  $effect(() => {
-    if (url && mode === 'note') mode = 'link';
-  });
 
   function parseTags(raw: string): string[] {
     return raw
       .split(/[\s,]+/)
       .map((t) => t.replace(/^#/, '').trim())
       .filter(Boolean);
+  }
+
+  // 현재 입력칸의 태그
+  const currentTags = $derived(parseTags(tagsInput));
+
+  // 기존 모든 태그 (빈도순)
+  const allTags = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const item of app.items) {
+      for (const t of item.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  });
+
+  // 추천: 아직 안 고른 것
+  const suggested = $derived(allTags.filter((t) => !currentTags.includes(t)));
+
+  function toggleTag(tag: string) {
+    const set = new Set(currentTags);
+    if (set.has(tag)) set.delete(tag);
+    else set.add(tag);
+    tagsInput = [...set].map((t) => `#${t}`).join(' ');
+  }
+
+  function toIsoKst(local: string): string | null {
+    if (!local) return null;
+    return `${local}:00+09:00`;
   }
 
   async function submit(e: Event) {
@@ -42,10 +57,9 @@
     }
     busy = true;
     error = '';
-    const finalUrl = mode === 'link' && url.trim() ? url.trim() : null;
     try {
       await app.addItem({
-        url: finalUrl,
+        url: url.trim() || null,
         memo: trimmedMemo,
         tags: parseTags(tagsInput),
         reminder_at: toIsoKst(reminderLocal)
@@ -94,45 +108,25 @@
 </header>
 
 <main class="px-5 py-5">
-  <div class="mb-5 flex gap-2 rounded-lg bg-[color:var(--color-bg-subtle)] p-1">
-    <button
-      type="button"
-      class="flex-1 rounded-md py-2 text-sm font-medium transition-colors {mode === 'link'
-        ? 'bg-white shadow-sm text-[color:var(--color-fg)]'
-        : 'text-[color:var(--color-fg-muted)]'}"
-      onclick={() => (mode = 'link')}>🔗 링크</button
-    >
-    <button
-      type="button"
-      class="flex-1 rounded-md py-2 text-sm font-medium transition-colors {mode === 'note'
-        ? 'bg-white shadow-sm text-[color:var(--color-fg)]'
-        : 'text-[color:var(--color-fg-muted)]'}"
-      onclick={() => {
-        mode = 'note';
-        url = '';
-      }}>📝 메모</button
-    >
-  </div>
-
-  <form onsubmit={submit} class="space-y-4">
-    {#if mode === 'link'}
-      <div>
-        <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]">링크</label>
-        <input
-          bind:value={url}
-          type="url"
-          placeholder="https://"
-          inputmode="url"
-          autocomplete="off"
-          class="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-white px-3 py-2.5 text-base outline-none focus:border-[color:var(--color-fg)]"
-        />
-        {#if url}
-          <p class="mt-1 text-xs text-[color:var(--color-fg-muted)]">
-            {SOURCE_EMOJI[previewSource]} {previewSource}
-          </p>
-        {/if}
-      </div>
-    {/if}
+  <form onsubmit={submit} class="space-y-5">
+    <div>
+      <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]"
+        >링크 <span class="font-normal text-[color:var(--color-fg-subtle)]">(선택)</span></label
+      >
+      <input
+        bind:value={url}
+        type="url"
+        placeholder="https://"
+        inputmode="url"
+        autocomplete="off"
+        class="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-white px-3 py-2.5 text-base outline-none focus:border-[color:var(--color-fg)]"
+      />
+      {#if url}
+        <p class="mt-1 text-xs text-[color:var(--color-fg-muted)]">
+          {SOURCE_EMOJI[previewSource]} {previewSource}
+        </p>
+      {/if}
+    </div>
 
     <div>
       <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]">메모</label>
@@ -141,28 +135,57 @@
         type="text"
         required
         autofocus
-        placeholder={mode === 'link' ? '한 줄 메모' : '뭘 해야 하는지'}
+        placeholder="뭘 해야 하는지 한 줄로"
         class="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-white px-3 py-2.5 text-base outline-none focus:border-[color:var(--color-fg)]"
       />
     </div>
 
     <div>
-      <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]"
-        >태그 <span class="font-normal text-[color:var(--color-fg-subtle)]"
-          >(쉼표 또는 공백으로 구분)</span
-        ></label
-      >
+      <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]">태그</label>
       <input
         bind:value={tagsInput}
         type="text"
         placeholder="#맛집 #영상참고"
         class="mt-1 w-full rounded-lg border border-[color:var(--color-border)] bg-white px-3 py-2.5 text-base outline-none focus:border-[color:var(--color-fg)]"
       />
+
+      {#if currentTags.length > 0}
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          {#each currentTags as t}
+            <button
+              type="button"
+              onclick={() => toggleTag(t)}
+              class="rounded-full bg-[color:var(--color-accent)] px-2.5 py-1 text-xs font-medium text-white"
+            >
+              #{t} ✕
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#if suggested.length > 0}
+        <div class="mt-2">
+          <p class="mb-1.5 text-xs text-[color:var(--color-fg-subtle)]">기존 태그</p>
+          <div class="flex flex-wrap gap-1.5">
+            {#each suggested as t}
+              <button
+                type="button"
+                onclick={() => toggleTag(t)}
+                class="rounded-full border border-[color:var(--color-border)] bg-white px-2.5 py-1 text-xs text-[color:var(--color-fg-muted)] hover:border-[color:var(--color-fg)] hover:text-[color:var(--color-fg)]"
+              >
+                #{t}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
 
     <div>
       <label class="block text-xs font-medium text-[color:var(--color-fg-muted)]"
-        >알림 시간 <span class="font-normal text-[color:var(--color-fg-subtle)]">(선택)</span></label
+        >알림 시간 <span class="font-normal text-[color:var(--color-fg-subtle)]"
+          >(선택)</span
+        ></label
       >
       <input
         bind:value={reminderLocal}
@@ -177,7 +200,7 @@
     <button
       type="submit"
       disabled={busy || !memo.trim()}
-      class="mt-4 w-full rounded-lg bg-[color:var(--color-accent)] py-3 text-base font-medium text-white disabled:opacity-50"
+      class="w-full rounded-lg bg-[color:var(--color-accent)] py-3 text-base font-medium text-white disabled:opacity-50"
     >
       {busy ? '저장 중…' : '저장'}
     </button>

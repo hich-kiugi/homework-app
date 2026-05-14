@@ -109,8 +109,12 @@
   {#if sorted.length === 0 && !app.error}
     <div class="mt-24 text-center text-[color:var(--color-fg-muted)]">
       <p class="text-base leading-relaxed">
-        여기에 숙제가 쌓일 거예요.<br />
-        +로 새 숙제를 추가해보세요.
+        {#if app.items.some((i) => i.done)}
+          이번 주 숙제 끝! 🎉
+        {:else}
+          여기에 숙제가 쌓일 거예요.<br />
+          +로 새 숙제를 추가해보세요.
+        {/if}
       </p>
     </div>
   {:else}
@@ -196,6 +200,19 @@
         </ul>
       </section>
     {/each}
+  {/if}
+
+  {#if app.items.some((i) => i.done)}
+    <a
+      href="done/"
+      class="mx-auto mt-8 flex w-fit items-center gap-1.5 rounded-full px-4 py-2 text-sm text-[color:var(--color-fg-muted)] hover:bg-[color:var(--color-bg-subtle)] hover:text-[color:var(--color-fg)]"
+    >
+      <span>완료한 숙제 {app.items.filter((i) => i.done).length}개</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
+    </a>
   {/if}
 </main>
 

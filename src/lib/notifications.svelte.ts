@@ -3,9 +3,10 @@ import { base } from '$app/paths';
 import { app } from './storage.svelte';
 import type { PushSub } from './types';
 
-// VAPID public key — 환경변수(PUBLIC_VAPID_KEY)에서 빌드 시 주입.
+// VAPID public key — SvelteKit $env/static/public 으로 빌드 시 주입.
 // 공개해도 무방한 키 (web-push 설계상).
-export const VAPID_PUBLIC_KEY = (import.meta.env.PUBLIC_VAPID_KEY ?? '') as string;
+import { PUBLIC_VAPID_KEY as INJECTED } from '$env/static/public';
+export const VAPID_PUBLIC_KEY = INJECTED || '';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
