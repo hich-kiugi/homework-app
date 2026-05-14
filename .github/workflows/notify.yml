@@ -1,0 +1,31 @@
+name: Send push notifications
+
+on:
+  schedule:
+    # 매 30분. 만기 알림 발송 최대 지연 30분.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install web-push
+        run: npm install --no-save web-push@^3.6.7
+
+      - name: Send due notifications
+        env:
+          GH_TOKEN: ${{ secrets.DATA_REPO_PAT }}
+          DATA_OWNER: ${{ secrets.DATA_OWNER }}
+          DATA_REPO: ${{ secrets.DATA_REPO }}
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+        run: node .github/scripts/notify.mjs
